@@ -4,6 +4,7 @@ import {XHS_GOODS_SELECTORS} from '@/packages/core/source-selectors';
 import {sourceBlockingReason} from '@/packages/core/source-readiness';
 import {validateSourceForm} from '@/packages/core/source-form-validation';
 import {sortProducts,type ProductSortKey} from '@/packages/core/product-ranking';
+import {filterProductsByTitle} from '@/packages/core/product-search';
 import {SalesSparkline,type SalesTrendPoint} from './sales-sparkline';
 type RankingBatch={date:string;total:number;finished:number;succeeded:number;state:'empty'|'pending'|'failed'|'published'};
 type RankingInfo={selected:RankingBatch|null;latest:RankingBatch|null;dates:string[]};
@@ -79,7 +80,9 @@ export default function Dashboard({username}:{username:string}){
  const [tab,setTab]=useState('products'),[products,setProducts]=useState<Product[]>([]),[stats,setStats]=useState<Stats|null>(null);
  const [ranking,setRanking]=useState<RankingInfo|null>(null),[rankingDate,setRankingDate]=useState('');
  const [sortBy,setSortBy]=useState<ProductSortKey>('recommended');
+ const [productSearch,setProductSearch]=useState('');
  const sortedProducts=useMemo(()=>sortProducts(products,sortBy),[products,sortBy]);
+ const filteredProducts=useMemo(()=>filterProductsByTitle(sortedProducts,productSearch),[sortedProducts,productSearch]);
  const failedRetryCount=useMemo(()=>products.filter(product=>product.manual_retry_available===1).length,[products]);
  const [runs,setRuns]=useState<Run[]>([]),[alerts,setAlerts]=useState<Alert[]>([]),[sources,setSources]=useState<Source[]>([]);
  const [urls,setUrls]=useState(''),[category,setCategory]=useState(''),[busy,setBusy]=useState(false),[retryingFailed,setRetryingFailed]=useState(false),[message,setMessage]=useState('');
@@ -262,8 +265,15 @@ export default function Dashboard({username}:{username:string}){
    </section>}
    {tab==='products'&&<section className="panel monitored-products">
      <div className="panel-head product-list-toolbar">
-      <div className="product-list-heading"><h2>商品销量趋势</h2><span className="muted">{products.length} 个商品 · 榜单日期：{ranking?.selected?.date??'暂无已发布数据'}</span></div>
+      <div className="product-list-heading"><h2>商品销量趋势</h2><span className="muted">{productSearch.trim()?`匹配 ${filteredProducts.length} / ${products.length} 个商品`:`${products.length} 个商品`} · 榜单日期：{ranking?.selected?.date??'暂无已发布数据'}</span></div>
       <div className="product-list-controls">
+       <div className="product-search-control">
+        <label htmlFor="product-name-search">商品名称</label>
+        <div className="product-search-input-wrap">
+         <input id="product-name-search" type="search" value={productSearch} onChange={event=>setProductSearch(event.target.value)} placeholder="输入商品名称关键词" aria-label="按商品名称搜索"/>
+         {productSearch&&<button type="button" className="text-button" onClick={()=>setProductSearch('')}>清空</button>}
+        </div>
+       </div>
        <label className="product-sort-control"><span>榜单日期</span><select aria-label="榜单日期" value={rankingDate} onChange={e=>setRankingDate(e.target.value)}><option value="">最新已完成采集</option>{ranking?.dates.map(day=><option key={day} value={day}>{day}</option>)}</select></label>
        <button type="button" className="secondary" onClick={()=>void retryFailedProducts()} disabled={retryingFailed||failedRetryCount===0}>
         {retryingFailed?'正在重新排队…':'重新抓取失败商品（'+failedRetryCount+'）'}
@@ -285,8 +295,9 @@ export default function Dashboard({username}:{username:string}){
      <p className="footnote" role="status">{ranking?.latest?('最新采集批次 '+ranking.latest.date+' · '+(ranking.latest.state==='pending'?'采集中（已结束 '+ranking.latest.finished+'/'+ranking.latest.total+' 项），榜单暂不更新':ranking.latest.state==='published'?'采集结束，成功 '+ranking.latest.succeeded+'/'+ranking.latest.total+' 项':ranking.latest.state==='failed'?'全部采集未成功，保留上次榜单':'无计划任务，保留旧榜单')):'等待每日 19:00 采集批次'}。日销量为榜单日期与前一天的累计已售差值（估算）；缺少有效数据的商品排在有效数据之后。</p>
      <p className="footnote">仅重新排队来源仍获授权、商品仍启用且已结束自动重试的失败任务；验证码、访问限制和权限阻断不会被强制重抓。相同来源仍遵守请求间隔。</p>
      {products.length===0?<p className="empty">还没有商品。添加链接后，商品卡片将在这里出现；只有真实采集数据才会形成折线图。</p>:
+      filteredProducts.length===0?<div className="empty search-empty"><p>没有找到匹配“{productSearch.trim()}”的商品。</p><button type="button" className="secondary" onClick={()=>setProductSearch('')}>清空搜索</button></div>:
       <div className="product-card-grid">
-       {sortedProducts.map(p=>{
+       {filteredProducts.map(p=>{
         const trend=p.trend_points||[];
         const latest=trend.length?trend[trend.length-1]:null;
         const hot=p.hot_score;
