@@ -151,3 +151,19 @@
  .image-preview-nav{width:32px;height:38px}
  .image-preview-thumbnails button{width:52px;height:52px}
 }
+
+
+/* Product name search on the sales dashboard. */
+.product-search-control{display:flex;align-items:center;gap:9px;flex:none;color:#718096;font-size:13px;font-weight:600}
+.product-search-control label{white-space:nowrap}
+.product-search-input-wrap{display:flex;align-items:center;gap:4px}
+.product-search-input-wrap input{width:230px;min-width:180px;max-width:260px;border:1px solid #dce3ee;border-radius:9px;background:#fff;color:#243650;padding:10px 12px;font:inherit;font-weight:500;outline:none}
+.product-search-input-wrap input:focus{border-color:#4177e8;box-shadow:0 0 0 3px #eaf0ff}
+.product-search-input-wrap .text-button{white-space:nowrap}
+.search-empty{display:flex;flex-direction:column;align-items:center;gap:8px}
+.search-empty p{margin:0}
+@media(max-width:650px){
+ .product-search-control{width:100%;align-items:flex-start;flex-direction:column;gap:5px}
+ .product-search-input-wrap{width:100%}
+ .product-search-input-wrap input{width:100%;min-width:0;max-width:none}
+}
