@@ -338,7 +338,7 @@ export default function Dashboard({username}:{username:string}){
           {editingTagsId===p.id?
            <div className="product-tag-editor">
             <input aria-label="商品分类标签" value={tagDraft} onChange={event=>setTagDraft(event.target.value)} placeholder="输入标签，多个用逗号分隔"/>
-            <small>最多 12 个标签，每个标签最多 24 个字符</small>
+            <small>最多 12 个标签，每个标签最多 100 个字符</small>
             <div><button type="button" disabled={savingTags} onClick={()=>void saveProductTags(p.id)}>{savingTags?'保存中…':'保存标签'}</button><button type="button" className="secondary" disabled={savingTags} onClick={()=>{setEditingTagsId(null);setTagDraft('');}}>取消</button></div>
            </div>:
            <>
