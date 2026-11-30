@@ -113,6 +113,10 @@ export default function Dashboard({username}:{username:string}){
  },[rankingDate]);
  useEffect(()=>{void refresh();const id=setInterval(()=>void refresh(),45000);return()=>clearInterval(id);},[refresh]);
  useEffect(()=>{
+  if(typeof tagFilter==='string'&&!tagCounts.some(({tag})=>tag.toLocaleLowerCase()===tagFilter.toLocaleLowerCase()))setTagFilter(undefined);
+  else if(tagFilter===null&&untaggedCount===0)setTagFilter(undefined);
+ },[tagFilter,tagCounts,untaggedCount]);
+ useEffect(()=>{
   if(!sources[0])return;
   const s=sources[0];let sel:Record<string,string>={};
   try{sel=JSON.parse(s.selectors_json);}catch{}
