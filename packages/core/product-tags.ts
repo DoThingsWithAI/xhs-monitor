@@ -6,7 +6,7 @@ export type TaggedProduct = {
 };
 
 function normalizeTag(value: string): string {
-  return value.normalize('NFKC').trim().replace(/\\s+/g, ' ');
+  return value.normalize('NFKC').trim().replace(/\s+/g, ' ');
 }
 
 /** Normalize tags, remove duplicates (case-insensitive), and enforce UI limits. */
@@ -33,7 +33,7 @@ export function normalizeProductTags(values: readonly unknown[]): string[] {
 
 /** Accept common Chinese and English separators in the tag editor. */
 export function parseProductTagsDraft(value: string): string[] {
-  return normalizeProductTags(value.split(/[,，、;；\\n\\r]+/));
+  return normalizeProductTags(value.split(/[,，、;；\n\r]+/));
 }
 
 /** Parse persisted JSON and fall back to the legacy single category field. */
