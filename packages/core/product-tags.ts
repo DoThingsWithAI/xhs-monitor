@@ -1,5 +1,5 @@
 export const MAX_PRODUCT_TAGS = 12;
-export const MAX_PRODUCT_TAG_LENGTH = 24;
+export const MAX_PRODUCT_TAG_LENGTH = 100;
 
 export type TaggedProduct = {
   tags?: readonly string[] | null;
