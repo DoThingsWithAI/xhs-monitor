@@ -20,7 +20,7 @@ test('authorization defaults to disabled; scheduling and claiming are durable',a
  for(const name of ['shop_rating_raw_text','shop_rating_hundredths','shop_sales_raw_text','shop_sales_value','shop_sales_precision','shop_followers_raw_text','shop_followers_value','shop_followers_precision'])
   assert.ok(cols.includes(name),name);
  assert.equal((d.prepare("SELECT enabled FROM data_sources WHERE id='xhs-browser'").get() as {enabled:number}).enabled,0);
- const result=createProduct('https://www.xiaohongshu.com/goods-detail/6a290d7c3222c60001e051bf?xsec_token=PRIVATE_SHARE_TOKEN&instation_link=nested_token&share_id=track');
+ const result=createProduct('https://www.xiaohongshu.com/goods-detail/6a290d7c3222c60001e051bf?xsec_token=PRIVATE_SHARE_TOKEN&instation_link=nested_token&share_id=track','',['班主任资料','安全教育']);
  assert.equal((d.prepare('SELECT platform_product_id FROM products WHERE id=?').get(result.id) as {platform_product_id:string}).platform_product_id,'6a290d7c3222c60001e051bf');
  assert.equal((d.prepare('SELECT canonical_url FROM products WHERE id=?').get(result.id) as {canonical_url:string}).canonical_url,'https://www.xiaohongshu.com/goods-detail/6a290d7c3222c60001e051bf');
  assert.equal((d.prepare('SELECT original_url FROM products WHERE id=?').get(result.id) as {original_url:string}).original_url,'https://www.xiaohongshu.com/goods-detail/6a290d7c3222c60001e051bf');
@@ -28,6 +28,8 @@ test('authorization defaults to disabled; scheduling and claiming are durable',a
  assert.equal((d.prepare('SELECT count(*) AS n FROM products').get() as {n:number}).n,1);
  assert.equal(result.created,true);
  assert.equal((d.prepare('SELECT hot_threshold FROM products WHERE id=?').get(result.id) as {hot_threshold:number}).hot_threshold,2);
+ assert.deepEqual(JSON.parse((d.prepare('SELECT tags_json FROM products WHERE id=?').get(result.id) as {tags_json:string}).tags_json),['班主任资料','安全教育']);
+ assert.equal((d.prepare('SELECT category FROM products WHERE id=?').get(result.id) as {category:string}).category,'班主任资料');
  assert.equal(result.monitoring,'awaiting_source_authorization');
  const now=Date.now(),dailyAt=beijing1900ForTimestamp(now),scheduleAt=Math.max(now,dailyAt);
  assert.equal(scheduleDue(dailyAt-1),0);
