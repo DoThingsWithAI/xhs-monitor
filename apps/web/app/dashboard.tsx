@@ -5,11 +5,12 @@ import {sourceBlockingReason} from '@/packages/core/source-readiness';
 import {validateSourceForm} from '@/packages/core/source-form-validation';
 import {sortProducts,type ProductSortKey} from '@/packages/core/product-ranking';
 import {filterProductsByTitle} from '@/packages/core/product-search';
+import {filterProductsByTag,getProductTagCounts,parseProductTagsDraft} from '@/packages/core/product-tags';
 import {SalesSparkline,type SalesTrendPoint} from './sales-sparkline';
 type RankingBatch={date:string;total:number;finished:number;succeeded:number;state:'empty'|'pending'|'failed'|'published'};
 type RankingInfo={selected:RankingBatch|null;latest:RankingBatch|null;dates:string[]};
 type HotProductScore={rate:number|null;todaySales:number|null;productValueCents:number|null;observedAt:number|null;baselineAt:number|null};
-type Product={id:string;title:string|null;shop_name:string|null;category:string|null;canonical_url:string;monitor_status:string;hot_threshold:number;binding_status:string;last_success_at:number|null;last_attempt_at:number|null;next_due_at:number|null;sales_raw_text:string|null;sales_precision:string|null;price_minor:number|null;observed_at:number|null;consecutive_failures:number;latest_job_status:string|null;latest_job_idempotency_key:string|null;manual_retry_available:number;latest_error_code:string|null;latest_error_diagnostic:string|null;image_urls:string[];trend_points:SalesTrendPoint[];hot_score:HotProductScore|null;shop_rating_raw_text:string|null;shop_rating_hundredths:number|null;shop_sales_raw_text:string|null;shop_sales_precision:string|null;shop_followers_raw_text:string|null;shop_followers_precision:string|null;};
+type Product={id:string;title:string|null;shop_name:string|null;category:string|null;tags:string[];canonical_url:string;monitor_status:string;hot_threshold:number;binding_status:string;last_success_at:number|null;last_attempt_at:number|null;next_due_at:number|null;sales_raw_text:string|null;sales_precision:string|null;price_minor:number|null;observed_at:number|null;consecutive_failures:number;latest_job_status:string|null;latest_job_idempotency_key:string|null;manual_retry_available:number;latest_error_code:string|null;latest_error_diagnostic:string|null;image_urls:string[];trend_points:SalesTrendPoint[];hot_score:HotProductScore|null;shop_rating_raw_text:string|null;shop_rating_hundredths:number|null;shop_sales_raw_text:string|null;shop_sales_precision:string|null;shop_followers_raw_text:string|null;shop_followers_precision:string|null;};
 type Source={id:string;enabled:number;automated_access_allowed:number;storage_allowed:number;analysis_allowed:number;permission_basis:string;permission_expires_at:number|null;selectors_json:string;};
 type Stats={products:number;ready:number;blocked:number;alerts:number;worker_heartbeat:number|null};
 type Run={id:string;title:string|null;canonical_url:string;started_at:number;finished_at:number|null;result:string|null;error_code:string|null;error_message_redacted:string|null;attempt_no:number};
@@ -81,8 +82,14 @@ export default function Dashboard({username}:{username:string}){
  const [ranking,setRanking]=useState<RankingInfo|null>(null),[rankingDate,setRankingDate]=useState('');
  const [sortBy,setSortBy]=useState<ProductSortKey>('recommended');
  const [productSearch,setProductSearch]=useState('');
+ const [tagFilter,setTagFilter]=useState<string|null|undefined>(undefined);
+ const [editingTagsId,setEditingTagsId]=useState<string|null>(null),[tagDraft,setTagDraft]=useState('');
+ const [savingTags,setSavingTags]=useState(false);
  const sortedProducts=useMemo(()=>sortProducts(products,sortBy),[products,sortBy]);
- const filteredProducts=useMemo(()=>filterProductsByTitle(sortedProducts,productSearch),[sortedProducts,productSearch]);
+ const nameFilteredProducts=useMemo(()=>filterProductsByTitle(sortedProducts,productSearch),[sortedProducts,productSearch]);
+ const filteredProducts=useMemo(()=>filterProductsByTag(nameFilteredProducts,tagFilter),[nameFilteredProducts,tagFilter]);
+ const tagCounts=useMemo(()=>getProductTagCounts(products),[products]);
+ const untaggedCount=useMemo(()=>products.filter(product=>!product.tags?.length).length,[products]);
  const failedRetryCount=useMemo(()=>products.filter(product=>product.manual_retry_available===1).length,[products]);
  const [runs,setRuns]=useState<Run[]>([]),[alerts,setAlerts]=useState<Alert[]>([]),[sources,setSources]=useState<Source[]>([]);
  const [urls,setUrls]=useState(''),[category,setCategory]=useState(''),[busy,setBusy]=useState(false),[retryingFailed,setRetryingFailed]=useState(false),[message,setMessage]=useState('');
@@ -106,6 +113,10 @@ export default function Dashboard({username}:{username:string}){
  },[rankingDate]);
  useEffect(()=>{void refresh();const id=setInterval(()=>void refresh(),45000);return()=>clearInterval(id);},[refresh]);
  useEffect(()=>{
+  if(typeof tagFilter==='string'&&!tagCounts.some(({tag})=>tag.toLocaleLowerCase()===tagFilter.toLocaleLowerCase()))setTagFilter(undefined);
+  else if(tagFilter===null&&untaggedCount===0)setTagFilter(undefined);
+ },[tagFilter,tagCounts,untaggedCount]);
+ useEffect(()=>{
   if(!sources[0])return;
   const s=sources[0];let sel:Record<string,string>={};
   try{sel=JSON.parse(s.selectors_json);}catch{}
@@ -117,7 +128,7 @@ export default function Dashboard({username}:{username:string}){
   const items=urls.split(/[\n\r]+/).map(s=>s.trim()).filter(Boolean);
   if(!items.length)return;
   setBusy(true);setMessage('');
-  try{const result=await api<Array<{created?:boolean;error?:string;monitoring?:string}>>('/api/products',{method:'POST',body:JSON.stringify({urls:items,category})});
+  try{const tags=parseProductTagsDraft(category);const result=await api<Array<{created?:boolean;error?:string;monitoring?:string}>>('/api/products',{method:'POST',body:JSON.stringify({urls:items,tags})});
    const ok=result.filter(x=>!x.error).length;
    const queued=result.filter(x=>x.monitoring==='queued').length;
    setMessage('已处理 '+ok+'/'+result.length+' 个商品，其中 '+queued+' 个已自动加入首次采集队列。没有来源许可的商品将等待授权。');
@@ -151,6 +162,16 @@ export default function Dashboard({username}:{username:string}){
  async function updateProduct(id:string,monitor_status:string){
   try{await api('/api/products/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({monitor_status})});await refresh();}
   catch(e){setMessage(e instanceof Error?e.message:'修改失败');}
+ }
+ async function saveProductTags(id:string){
+  let tags:string[];
+  try{tags=parseProductTagsDraft(tagDraft);}catch(e){setMessage(e instanceof Error?e.message:'标签格式不正确');return;}
+  setSavingTags(true);setMessage('');
+  try{
+   await api('/api/products/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({tags})});
+   setEditingTagsId(null);setTagDraft('');await refresh();
+  }catch(e){setMessage(e instanceof Error?e.message:'商品标签保存失败');}
+  finally{setSavingTags(false);}
  }
  async function saveHotThreshold(id:string){
   const v=thresholdDraft.trim();
@@ -261,11 +282,12 @@ export default function Dashboard({username}:{username:string}){
    {tab==='products'&&<section className="panel">
      <h2>添加竞品商品</h2><p className="muted">每行一个小红书商品链接，最多 20 条。合法来源启用后自动开始首采。</p>
      <textarea rows={3} value={urls} placeholder="https://www.xiaohongshu.com/..." onChange={e=>setUrls(e.target.value)}/>
-     <div className="actions"><input value={category} onChange={e=>setCategory(e.target.value)} placeholder="分类（可选，例如：班主任资料）"/><button onClick={add} disabled={busy||!urls.trim()}>{busy?'处理中…':'添加并建立监控'}</button></div>
+     <div className="actions"><input value={category} onChange={e=>setCategory(e.target.value)} placeholder="初始分类标签（可选，多个用逗号分隔）"/><button onClick={add} disabled={busy||!urls.trim()}>{busy?'处理中…':'添加并建立监控'}</button></div>
+   <p className="footnote">支持每个商品添加多个标签；例如：班主任资料、安全教育、低粉爆款。添加后也可以在商品卡片上继续编辑。</p>
    </section>}
    {tab==='products'&&<section className="panel monitored-products">
      <div className="panel-head product-list-toolbar">
-      <div className="product-list-heading"><h2>商品销量趋势</h2><span className="muted">{productSearch.trim()?`匹配 ${filteredProducts.length} / ${products.length} 个商品`:`${products.length} 个商品`} · 榜单日期：{ranking?.selected?.date??'暂无已发布数据'}</span></div>
+      <div className="product-list-heading"><h2>商品销量趋势</h2><span className="muted">{productSearch.trim()||tagFilter!==undefined?`筛选结果 ${filteredProducts.length} / ${products.length} 个商品`:`${products.length} 个商品`} · 榜单日期：{ranking?.selected?.date??'暂无已发布数据'}</span></div>
       <div className="product-list-controls">
        <div className="product-search-control">
         <label htmlFor="product-name-search">商品名称</label>
@@ -292,10 +314,16 @@ export default function Dashboard({username}:{username:string}){
        </label>
       </div>
      </div>
+     <div className="product-tag-filter-bar" aria-label="商品标签快速筛选">
+      <span className="product-tag-filter-label">标签筛选</span>
+      <button type="button" className={tagFilter===undefined?'active':''} onClick={()=>setTagFilter(undefined)}>全部 <b>{products.length}</b></button>
+      <button type="button" className={tagFilter===null?'active':''} onClick={()=>setTagFilter(null)}>未分类 <b>{untaggedCount}</b></button>
+      {tagCounts.map(({tag,count})=><button type="button" key={tag} className={tagFilter===tag?'active':''} onClick={()=>setTagFilter(tag)}>{tag} <b>{count}</b></button>)}
+     </div>
      <p className="footnote" role="status">{ranking?.latest?('最新采集批次 '+ranking.latest.date+' · '+(ranking.latest.state==='pending'?'采集中（已结束 '+ranking.latest.finished+'/'+ranking.latest.total+' 项），榜单暂不更新':ranking.latest.state==='published'?'采集结束，成功 '+ranking.latest.succeeded+'/'+ranking.latest.total+' 项':ranking.latest.state==='failed'?'全部采集未成功，保留上次榜单':'无计划任务，保留旧榜单')):'等待每日 19:00 采集批次'}。日销量为榜单日期与前一天的累计已售差值（估算）；缺少有效数据的商品排在有效数据之后。</p>
      <p className="footnote">仅重新排队来源仍获授权、商品仍启用且已结束自动重试的失败任务；验证码、访问限制和权限阻断不会被强制重抓。相同来源仍遵守请求间隔。</p>
      {products.length===0?<p className="empty">还没有商品。添加链接后，商品卡片将在这里出现；只有真实采集数据才会形成折线图。</p>:
-      filteredProducts.length===0?<div className="empty search-empty"><p>没有找到匹配“{productSearch.trim()}”的商品。</p><button type="button" className="secondary" onClick={()=>setProductSearch('')}>清空搜索</button></div>:
+      filteredProducts.length===0?<div className="empty search-empty"><p>没有符合当前名称和标签筛选条件的商品。</p><button type="button" className="secondary" onClick={()=>{setProductSearch('');setTagFilter(undefined);}}>清除筛选</button></div>:
       <div className="product-card-grid">
        {filteredProducts.map(p=>{
         const trend=p.trend_points||[];
@@ -309,6 +337,20 @@ export default function Dashboard({username}:{username:string}){
            <span>{p.shop_name||p.category||'店铺信息待采集'}</span>
           </div>
           <span className={'tag product-card-status '+(p.binding_status==='ready'&&p.latest_job_status!=='failed'?'tag-ok':'')}>{statusName(p,sourceIssue)}</span>
+         </div>
+         <div className="product-card-tag-row">
+          {editingTagsId===p.id?
+           <div className="product-tag-editor">
+            <input aria-label="商品分类标签" value={tagDraft} onChange={event=>setTagDraft(event.target.value)} placeholder="输入标签，多个用逗号分隔"/>
+            <small>最多 12 个标签，每个标签最多 100 个字符</small>
+            <div><button type="button" disabled={savingTags} onClick={()=>void saveProductTags(p.id)}>{savingTags?'保存中…':'保存标签'}</button><button type="button" className="secondary" disabled={savingTags} onClick={()=>{setEditingTagsId(null);setTagDraft('');}}>取消</button></div>
+           </div>:
+           <>
+            <div className="product-card-tags">
+             {p.tags?.length?p.tags.map(tag=><button type="button" key={tag} className="product-tag-chip" onClick={()=>setTagFilter(tag)} title="点击按此标签筛选">{tag}</button>):<span className="muted">未添加标签</span>}
+            </div>
+            <button type="button" className="text-button" onClick={()=>{setEditingTagsId(p.id);setTagDraft((p.tags||[]).join('，'));}}>编辑标签</button>
+           </>}
          </div>
          <div className="product-card-kpis">
           <div><small>最近有效商品已售</small><strong>{latest?(latest.sales_raw_text||latest.sales.toLocaleString('zh-CN')):'—'}</strong></div>

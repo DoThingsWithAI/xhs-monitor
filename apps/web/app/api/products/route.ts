@@ -6,6 +6,7 @@ import {getProductSalesTrends,getHotProductScores} from '@/packages/db/product-t
 import {getRankingBatches} from '@/packages/db/ranking-batches';
 import {sortProductsByValue} from '@/packages/core/product-ranking';
 import {parseStoredProductImageUrls} from '@/packages/core/product-images';
+import {parseStoredProductTags} from '@/packages/core/product-tags';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 export async function GET(req:NextRequest){
  if(!getAdmin(req))return NextResponse.json({error:'UNAUTHORIZED'},{status:401});
@@ -16,9 +17,9 @@ export async function GET(req:NextRequest){
  const ids=(rows as Array<{id:string}>).map(row=>row.id);
  const trends=getProductSalesTrends(d,ids,'xhs-browser',30,ranking.cutoff);
  const hotScores=ranking.selected?getHotProductScores(d,ids,'xhs-browser',ranking.selected.scheduledAt,ranking.selected.date):{} as ReturnType<typeof getHotProductScores>;
- const products=(rows as Array<{id:string;image_urls_json?:string|null;[key:string]:any}>).map(row=>{
-  const {image_urls_json,...product}=row;
-  return {...product,image_urls:parseStoredProductImageUrls(image_urls_json),
+ const products=(rows as Array<{id:string;image_urls_json?:string|null;tags_json?:string|null;category?:string|null;[key:string]:any}>).map(row=>{
+  const {image_urls_json,tags_json,...product}=row;
+  return {...product,tags:parseStoredProductTags(tags_json,product.category),image_urls:parseStoredProductImageUrls(image_urls_json),
    trend_points:trends[row.id]||[],hot_score:hotScores[row.id]??null};
  });
  const sorted=sortProductsByValue(products);
@@ -34,7 +35,7 @@ export async function POST(req:NextRequest){
  const results=[];
  for(const [index,url] of urls.entries()){
   // Never echo share tokens or nested tracking URLs back to the client.
-  try{results.push({index,...createProduct(url,typeof body.category==='string'?body.category:'')});}
+  try{results.push({index,...createProduct(url,typeof body.category==='string'?body.category:'',Array.isArray(body.tags)?body.tags:undefined)});}
   catch(e){results.push({index,error:e instanceof Error?e.message:'INVALID_URL'});}
  }
  return NextResponse.json({data:results},{status:201});
