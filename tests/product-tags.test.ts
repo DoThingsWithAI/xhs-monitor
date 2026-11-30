@@ -18,7 +18,7 @@ test('tag editor accepts Chinese punctuation, semicolons and line breaks',()=>{
 
 test('tag limits reject too many tags and overlong names',()=>{
   assert.throws(()=>normalizeProductTags(Array.from({length:13},(_,i)=>'标签'+i)),/最多添加/);
-  assert.throws(()=>normalizeProductTags(['这是一个超过二十四个字符的非常非常长的标签名称']),/最多 24 个字符/);
+  assert.throws(()=>normalizeProductTags(['这是一个超过一百个字符的标签名称这是一个超过一百个字符的标签名称这是一个超过一百个字符的标签名称这是一个超过一百个字符的标签名称这是一个超过一百个字符的标签名称']),/最多 100 个字符/);
   assert.throws(()=>normalizeProductTags([1]),/必须是文字/);
 });
 
