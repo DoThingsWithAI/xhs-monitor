@@ -2,6 +2,7 @@ import {db,uuid} from '../db';
 import {parseXhsGoodsUrl} from '../core/urls';
 import {sourceGapMs} from '../core/pacing';
 import {beijing1900ForTimestamp,beijingDateKey,nextBeijing1900AtOrAfter,nextBeijing1900After,nextBeijing1900AfterInterval} from '../core/daily-schedule';
+import {normalizeProductTags} from '../core/product-tags';
 
 export type JobRow={id:string;binding_id:string;attempt_count:number;product_id:string;source_id:string;canonical_url:string;selectors_json:string;allowed_hosts_json:string};
 export function permissionOk(s:any,now=Date.now()) {
@@ -34,8 +35,10 @@ export function activateAwaitingBindings(d:ReturnType<typeof db>, sourceId:strin
  return count;
 }
 
-export function createProduct(url:string,category='') {
+export function createProduct(url:string,category='',tagsInput?:readonly unknown[]) {
  const { productId, canonicalUrl:link }=parseXhsGoodsUrl(url),d=db(),ts=Date.now();
+ const tags=normalizeProductTags(tagsInput??(category?[category]:[]));
+ const primaryCategory=tags[0]??'';
  const source=d.prepare('SELECT * FROM data_sources WHERE id=?').get('xhs-browser') as any;
  return d.transaction(()=>{
    // Prefer stable product identity, not the sharing query string.
@@ -62,8 +65,8 @@ export function createProduct(url:string,category='') {
    }
    const id=uuid(),bindingId=uuid(),authorized=permissionOk(source,ts);
    const interval=Math.max(86400,source.minimum_interval_seconds);
-   d.prepare('INSERT INTO products (id,platform_product_id,original_url,canonical_url,category,created_at,updated_at) VALUES (?,?,?,?,?,?,?)')
-    .run(id,productId,link,link,category.slice(0,100),ts,ts);
+   d.prepare('INSERT INTO products (id,platform_product_id,original_url,canonical_url,category,tags_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run(id,productId,link,link,primaryCategory,JSON.stringify(tags),ts,ts);
    d.prepare('INSERT INTO product_source_bindings (id,product_id,source_id,status,interval_seconds,next_due_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)')
     .run(bindingId,id,source.id,authorized?'ready':'awaiting_authorization',interval,authorized?nextBeijing1900AfterInterval(ts,interval):ts,ts,ts);
    if(authorized)enqueueImmediate(d,bindingId,ts,'initial');
