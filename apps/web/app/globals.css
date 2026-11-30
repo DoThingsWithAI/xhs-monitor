@@ -167,3 +167,27 @@
  .product-search-input-wrap{width:100%}
  .product-search-input-wrap input{width:100%;min-width:0;max-width:none}
 }
+
+
+/* Product classification tags and quick filters. */
+.product-tag-filter-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 14px;padding:11px 12px;border:1px solid #e7edf6;border-radius:11px;background:#f9fbff}
+.product-tag-filter-label{flex:none;color:#718096;font-size:12px;font-weight:700;margin-right:3px}
+.product-tag-filter-bar button{display:inline-flex;align-items:center;gap:6px;padding:6px 10px!important;border:1px solid #dce4f0!important;border-radius:20px!important;background:#fff!important;color:#536781!important;font-size:12px;font-weight:600}
+.product-tag-filter-bar button.active{border-color:#315fdf!important;background:#eaf0ff!important;color:#315fdf!important}
+.product-tag-filter-bar button b{font-size:10px;color:#8493a9}
+.product-tag-filter-bar button.active b{color:#315fdf}
+.product-card-tag-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:-7px}
+.product-card-tags{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.product-tag-chip{padding:4px 9px!important;border:1px solid #dce6f7!important;border-radius:20px!important;background:#f3f7ff!important;color:#4265a5!important;font-size:11px!important;font-weight:600!important;line-height:1.4}
+.product-tag-chip:hover{background:#e8efff!important;border-color:#b9cbf1!important}
+.product-card-tag-row>.text-button{flex:none;font-size:12px}
+.product-tag-editor{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;padding:10px 12px;border:1px solid #dce6f7;border-radius:10px;background:#f8faff}
+.product-tag-editor input{flex:1;min-width:180px;width:auto;padding:8px 10px}
+.product-tag-editor small{width:100%;font-size:11px;color:#8493a9}
+.product-tag-editor>div{display:flex;gap:6px}
+.product-tag-editor>div button{padding:7px 11px!important;font-size:12px}
+@media(max-width:650px){
+ .product-tag-filter-bar{gap:6px;padding:9px}
+ .product-tag-filter-label{width:100%}
+ .product-tag-editor input{min-width:100%}
+}
