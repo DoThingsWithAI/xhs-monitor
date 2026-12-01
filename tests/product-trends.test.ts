@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import {initSchema} from '../packages/db';
-import {getProductSalesTrends,getHotProductScores} from '../packages/db/product-trends';
+import {getProductSalesTrends,getProductDailySalesTrends,getHotProductScores} from '../packages/db/product-trends';
 
 test('product cards receive only 30 newest valid sales samples in chronological order',()=>{
  const d=new Database(':memory:');
@@ -131,5 +131,54 @@ test('hot product score uses Shanghai calendar day and exact cumulative snapshot
   const tomorrow=getHotProductScores(d,['good'],'xhs-browser',when('2026-11-15T12:00:00+08:00'));
   assert.equal(tomorrow.good.rate,null);
   assert.equal(tomorrow.good.productValueCents,null);
+ }finally{d.close();}
+});
+
+
+test('daily sales trends use adjacent successful Beijing batches and preserve missing days',()=>{
+ const d=new Database(':memory:');
+ try{
+  initSchema(d);d.pragma('foreign_keys = OFF');
+  const productId='daily-product',bindingId='daily-binding',sourceId='xhs-browser';
+  d.prepare('INSERT INTO products (id,original_url,canonical_url,created_at,updated_at) VALUES (?,?,?,?,?)')
+   .run(productId,'https://example.test/daily','https://example.test/daily',1,1);
+  d.prepare('INSERT INTO product_source_bindings (id,product_id,source_id,status,interval_seconds,next_due_at,created_at,updated_at) VALUES (?,?,?,\'ready\',86400,1,1,1)')
+   .run(bindingId,productId,sourceId);
+  const addBatch=(date:string,status:'succeeded'|'failed',sales:number|null,precision:'exact'|'lower_bound'='exact',observedAt?:number)=>{
+   const scheduledAt=Date.parse(date+'T19:00:00+08:00');
+   d.prepare('INSERT INTO daily_collection_batches (beijing_date,scheduled_at,enqueued_count,created_at) VALUES (?,?,1,?)')
+    .run(date,scheduledAt,scheduledAt);
+   const jobId='job-'+date;
+   d.prepare('INSERT INTO collection_jobs (id,binding_id,scheduled_for,status,idempotency_key,created_at,updated_at) VALUES (?,?,?,?,?,?,?)')
+    .run(jobId,bindingId,scheduledAt,status,'daily:'+bindingId+':'+date,scheduledAt,scheduledAt+60000);
+   if(sales!==null){
+    d.prepare("INSERT INTO product_observations (id,product_id,source_id,job_id,run_id,observed_at,sales_raw_text,sales_value,sales_precision,price_kind,quality_status) VALUES (?,?,?,?,?,?,?,?,?,'missing','success')")
+     .run('obs-'+date,productId,sourceId,jobId,'run-'+date,observedAt??scheduledAt+30000,'已售'+sales,sales,precision);
+   }
+  };
+  addBatch('2026-11-26','succeeded',100);
+  addBatch('2026-11-27','succeeded',108);
+  addBatch('2026-11-28','failed',null);
+  addBatch('2026-11-29','succeeded',112);
+  addBatch('2026-11-30','succeeded',120);
+  // The Dec 1 batch completed after midnight, but still belongs to its Beijing batch date.
+  addBatch('2026-12-01','succeeded',130,'exact',Date.parse('2026-12-02T00:15:00+08:00'));
+  addBatch('2026-12-02','succeeded',135);
+  addBatch('2026-12-03','succeeded',140,'lower_bound');
+  addBatch('2026-12-04','succeeded',145);
+  // A large manual retry observation is not part of a daily batch and must not enter the series.
+  d.prepare("INSERT INTO product_observations (id,product_id,source_id,job_id,run_id,observed_at,sales_raw_text,sales_value,sales_precision,price_kind,quality_status) VALUES ('manual','daily-product','xhs-browser','manual-job','manual-run',?,'已售9999',9999,'exact','missing','success')")
+   .run(Date.parse('2026-12-04T21:00:00+08:00'));
+
+  const points=getProductDailySalesTrends(d,[productId])[productId];
+  assert.deepEqual(points.map(point=>point.date),[
+   '2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30',
+   '2026-12-01','2026-12-02','2026-12-03','2026-12-04'
+  ]);
+  assert.deepEqual(points.map(point=>point.sales),[null,8,null,null,8,10,5,null,null]);
+  const cutoff=Date.parse('2026-12-02T12:00:00+08:00');
+  const historical=getProductDailySalesTrends(d,[productId],sourceId,30,cutoff)[productId];
+  assert.equal(historical.at(-1)?.date,'2026-12-01');
+  assert.equal(historical.at(-1)?.sales,10);
  }finally{d.close();}
 });
