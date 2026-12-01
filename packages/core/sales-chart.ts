@@ -1,20 +1,32 @@
-/** Deterministic time-proportional coordinates for a display-sales sparkline. */
-export type NumericTrendPoint={t:number;sales:number};
+/** Coordinates for a daily-sales chart; null values create visible gaps, never zeroes. */
+export type DailySalesChartValue={sales:number|null};
 export type ChartCoordinate={x:number;y:number};
-export function buildSalesChart(points:readonly NumericTrendPoint[]):{
-  coords:ChartCoordinate[];min:number;max:number
-}{
- if(points.length===0)return {coords:[],min:0,max:0};
- const finite=points.filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.sales));
- if(!finite.length)return {coords:[],min:0,max:0};
- const min=Math.min(...finite.map(p=>p.sales));
- const max=Math.max(...finite.map(p=>p.sales));
- const start=Math.min(...finite.map(p=>p.t));
- const end=Math.max(...finite.map(p=>p.t));
- const timed=end!==start;
- const coords=finite.map((p,i)=>({
-  x:Math.round(60+(timed?(p.t-start)/(end-start):(finite.length===1?0.5:i/(finite.length-1)))*566),
-  y:Math.round(max===min?81:137-((p.sales-min)/(max-min))*112)
- }));
- return {coords,min,max};
+export type SalesChart={
+ coords:(ChartCoordinate|null)[];
+ segments:ChartCoordinate[][];
+ min:number;
+ max:number;
+ validCount:number;
+};
+export function buildSalesChart(points:readonly DailySalesChartValue[]):SalesChart{
+ const values=points.map(point=>point.sales!==null&&Number.isFinite(point.sales)?point.sales:null);
+ const finite=values.filter((value):value is number=>value!==null);
+ if(finite.length===0){
+  return {coords:values.map(()=>null),segments:[],min:0,max:0,validCount:0};
+ }
+ const min=Math.min(...finite),max=Math.max(...finite);
+ const coords=values.map((value,index)=>{
+  if(value===null)return null;
+  const x=Math.round(60+(points.length===1?0.5:index/(points.length-1))*566);
+  const y=Math.round(max===min?81:137-((value-min)/(max-min))*112);
+  return {x,y};
+ });
+ const segments:ChartCoordinate[][]=[];
+ let current:ChartCoordinate[]=[];
+ for(const point of coords){
+  if(point)current.push(point);
+  else if(current.length){segments.push(current);current=[];}
+ }
+ if(current.length)segments.push(current);
+ return {coords,segments,min,max,validCount:finite.length};
 }

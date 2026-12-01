@@ -45,6 +45,77 @@ export function getProductSalesTrends(
 }
 
 
+/** Daily sales derived from exact, successful snapshots in adjacent Beijing daily batches. */
+export type DailySalesTrendPoint = {
+  date:string;
+  sales:number|null;
+};
+
+/**
+ * Return the latest daily batch dates for each product. A day is calculable only
+ * when both that date and the immediately preceding Beijing calendar date have
+ * successful exact cumulative snapshots. Failed/missing/rounded samples stay null;
+ * manual retries and first captures are never mistaken for daily batch samples.
+ */
+export function getProductDailySalesTrends(
+ d:Database.Database,
+ productIds:readonly string[],
+ sourceId='xhs-browser',
+ limit=30,
+ cutoff=Number.MAX_SAFE_INTEGER
+):Record<string,DailySalesTrendPoint[]>{
+ const result:Record<string,DailySalesTrendPoint[]>=Object.create(null);
+ const cappedLimit=Math.max(1,Math.min(30,Math.trunc(limit)||30));
+ const statement=d.prepare(`
+  SELECT b.beijing_date AS date,
+   CASE WHEN current_o.sales_value IS NOT NULL
+     AND previous_o.sales_value IS NOT NULL
+     AND current_o.sales_value>=previous_o.sales_value
+     THEN current_o.sales_value-previous_o.sales_value ELSE NULL END AS sales
+  FROM (
+   SELECT beijing_date,scheduled_at FROM daily_collection_batches
+   WHERE scheduled_at<=? ORDER BY beijing_date DESC LIMIT ?
+  ) b
+  LEFT JOIN product_source_bindings binding
+   ON binding.product_id=? AND binding.source_id=?
+  LEFT JOIN collection_jobs current_j
+   ON current_j.binding_id=binding.id
+   AND current_j.scheduled_for=b.scheduled_at
+   AND current_j.idempotency_key='daily:'||binding.id||':'||b.beijing_date
+   AND current_j.status='succeeded'
+  LEFT JOIN product_observations current_o
+   ON current_o.job_id=current_j.id
+   AND current_o.product_id=binding.product_id
+   AND current_o.source_id=binding.source_id
+   AND current_o.sales_precision='exact'
+   AND current_o.sales_value IS NOT NULL
+   AND current_o.observed_at<=?
+  LEFT JOIN daily_collection_batches previous_b
+   ON previous_b.beijing_date=date(b.beijing_date,'-1 day')
+  LEFT JOIN collection_jobs previous_j
+   ON previous_j.binding_id=binding.id
+   AND previous_j.scheduled_for=previous_b.scheduled_at
+   AND previous_j.idempotency_key='daily:'||binding.id||':'||previous_b.beijing_date
+   AND previous_j.status='succeeded'
+  LEFT JOIN product_observations previous_o
+   ON previous_o.job_id=previous_j.id
+   AND previous_o.product_id=binding.product_id
+   AND previous_o.source_id=binding.source_id
+   AND previous_o.sales_precision='exact'
+   AND previous_o.sales_value IS NOT NULL
+   AND previous_o.observed_at<=?
+  ORDER BY b.beijing_date ASC
+ `);
+ for(const id of productIds){
+  const rows=statement.all(cutoff,cappedLimit,id,sourceId,cutoff,cutoff) as Array<{
+   date:string;sales:number|null;
+  }>;
+  result[id]=rows.map(row=>({date:row.date,sales:row.sales===null?null:Number(row.sales)}));
+ }
+ return result;
+}
+
+
 /** 
  * 爆品值 = (今日新增销量 - 商品爆品预值) / 今日累计已售。
  * China Standard Time (UTC+8) defines "today" for XHS products.

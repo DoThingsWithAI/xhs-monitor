@@ -2,16 +2,21 @@ import {NextRequest,NextResponse} from 'next/server';
 import {getAdmin,sameOrigin} from '@/packages/core/auth';
 import {db} from '@/packages/db';
 import {parseStoredProductImageUrls} from '@/packages/core/product-images';
+import {getProductDailySalesTrends} from '@/packages/db/product-trends';
+import {getRankingBatches} from '@/packages/db/ranking-batches';
 import {normalizeProductTags,parseStoredProductTags} from '@/packages/core/product-tags';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 export async function GET(req:NextRequest,ctx:{params:Promise<{id:string}>}){
  if(!getAdmin(req))return NextResponse.json({error:'UNAUTHORIZED'},{status:401});
  const {id}=await ctx.params;
- const p=db().prepare('SELECT * FROM products WHERE id=? AND monitor_status<>?').get(id,'deleted');
+ const d=db();
+ const p=d.prepare('SELECT * FROM products WHERE id=? AND monitor_status<>?').get(id,'deleted');
  if(!p)return NextResponse.json({error:'NOT_FOUND'},{status:404});
- const observations=db().prepare('SELECT * FROM product_observations WHERE product_id=? ORDER BY observed_at DESC LIMIT 240').all(id);
+ const observations=d.prepare('SELECT * FROM product_observations WHERE product_id=? ORDER BY observed_at DESC LIMIT 240').all(id);
+ const ranking=getRankingBatches(d,req.nextUrl.searchParams.get('date'));
+ const dailySalesTrend=getProductDailySalesTrends(d,[id],'xhs-browser',30,ranking.cutoff)[id]??[];
  const {image_urls_json,tags_json,...product}=p as Record<string,unknown>;
- return NextResponse.json({data:{product:{...product,tags:parseStoredProductTags(tags_json,product.category),image_urls:parseStoredProductImageUrls(image_urls_json)},observations}});
+ return NextResponse.json({data:{product:{...product,tags:parseStoredProductTags(tags_json,product.category),image_urls:parseStoredProductImageUrls(image_urls_json)},observations,daily_sales_trend:dailySalesTrend}});
 }
 export async function PATCH(req:NextRequest,ctx:{params:Promise<{id:string}>}){
  if(!getAdmin(req))return NextResponse.json({error:'UNAUTHORIZED'},{status:401});
