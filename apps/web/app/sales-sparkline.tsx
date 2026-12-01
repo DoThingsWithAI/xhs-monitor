@@ -1,12 +1,6 @@
 'use client';
 import {buildSalesChart} from '@/packages/core/sales-chart';
 
-export type SalesTrendPoint={
- t:number;
- sales:number;
- sales_raw_text:string|null;
- precision:'exact'|'lower_bound'|'approximate';
-};
 export type DailySalesTrendPoint={
  date:string;
  sales:number|null;
