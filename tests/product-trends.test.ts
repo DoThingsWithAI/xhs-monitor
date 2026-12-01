@@ -163,9 +163,11 @@ test('daily sales trends use adjacent successful Beijing batches and preserve mi
   addBatch('2026-11-30','succeeded',120);
   // The Dec 1 batch completed after midnight, but still belongs to its Beijing batch date.
   addBatch('2026-12-01','succeeded',130,'exact',Date.parse('2026-12-02T00:15:00+08:00'));
-  addBatch('2026-12-02','succeeded',135);
+  addBatch('2026-12-02','succeeded',130);
   addBatch('2026-12-03','succeeded',140,'lower_bound');
   addBatch('2026-12-04','succeeded',145);
+  addBatch('2026-12-05','succeeded',140); // Cumulative rollback must not become negative daily sales.
+  addBatch('2026-12-06','succeeded',145);
   // A large manual retry observation is not part of a daily batch and must not enter the series.
   d.prepare("INSERT INTO product_observations (id,product_id,source_id,job_id,run_id,observed_at,sales_raw_text,sales_value,sales_precision,price_kind,quality_status) VALUES ('manual','daily-product','xhs-browser','manual-job','manual-run',?,'已售9999',9999,'exact','missing','success')")
    .run(Date.parse('2026-12-04T21:00:00+08:00'));
@@ -173,9 +175,9 @@ test('daily sales trends use adjacent successful Beijing batches and preserve mi
   const points=getProductDailySalesTrends(d,[productId])[productId];
   assert.deepEqual(points.map(point=>point.date),[
    '2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30',
-   '2026-12-01','2026-12-02','2026-12-03','2026-12-04'
+   '2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'
   ]);
-  assert.deepEqual(points.map(point=>point.sales),[null,8,null,null,8,10,5,null,null]);
+  assert.deepEqual(points.map(point=>point.sales),[null,8,null,null,8,10,0,null,null,null,5]);
   const cutoff=Date.parse('2026-12-02T12:00:00+08:00');
   const historical=getProductDailySalesTrends(d,[productId],sourceId,30,cutoff)[productId];
   assert.equal(historical.at(-1)?.date,'2026-12-01');
