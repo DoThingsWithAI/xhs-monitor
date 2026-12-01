@@ -6,11 +6,12 @@ import {validateSourceForm} from '@/packages/core/source-form-validation';
 import {sortProducts,type ProductSortKey} from '@/packages/core/product-ranking';
 import {filterProductsByTitle} from '@/packages/core/product-search';
 import {filterProductsByTag,getProductTagCounts,parseProductTagsDraft} from '@/packages/core/product-tags';
-import {SalesSparkline,type SalesTrendPoint,type DailySalesTrendPoint} from './sales-sparkline';
+import {SalesSparkline,type DailySalesTrendPoint} from './sales-sparkline';
 type RankingBatch={date:string;total:number;finished:number;succeeded:number;state:'empty'|'pending'|'failed'|'published'};
 type RankingInfo={selected:RankingBatch|null;latest:RankingBatch|null;dates:string[]};
+type CumulativeSalesTrendPoint={t:number;sales:number;sales_raw_text:string|null;precision:'exact'|'lower_bound'|'approximate'};
 type HotProductScore={rate:number|null;todaySales:number|null;productValueCents:number|null;observedAt:number|null;baselineAt:number|null};
-type Product={id:string;title:string|null;shop_name:string|null;category:string|null;tags:string[];canonical_url:string;monitor_status:string;hot_threshold:number;binding_status:string;last_success_at:number|null;last_attempt_at:number|null;next_due_at:number|null;sales_raw_text:string|null;sales_precision:string|null;price_minor:number|null;observed_at:number|null;consecutive_failures:number;latest_job_status:string|null;latest_job_idempotency_key:string|null;manual_retry_available:number;latest_error_code:string|null;latest_error_diagnostic:string|null;image_urls:string[];trend_points:SalesTrendPoint[];daily_trend_points:DailySalesTrendPoint[];hot_score:HotProductScore|null;shop_rating_raw_text:string|null;shop_rating_hundredths:number|null;shop_sales_raw_text:string|null;shop_sales_precision:string|null;shop_followers_raw_text:string|null;shop_followers_precision:string|null;};
+type Product={id:string;title:string|null;shop_name:string|null;category:string|null;tags:string[];canonical_url:string;monitor_status:string;hot_threshold:number;binding_status:string;last_success_at:number|null;last_attempt_at:number|null;next_due_at:number|null;sales_raw_text:string|null;sales_precision:string|null;price_minor:number|null;observed_at:number|null;consecutive_failures:number;latest_job_status:string|null;latest_job_idempotency_key:string|null;manual_retry_available:number;latest_error_code:string|null;latest_error_diagnostic:string|null;image_urls:string[];trend_points:CumulativeSalesTrendPoint[];daily_trend_points:DailySalesTrendPoint[];hot_score:HotProductScore|null;shop_rating_raw_text:string|null;shop_rating_hundredths:number|null;shop_sales_raw_text:string|null;shop_sales_precision:string|null;shop_followers_raw_text:string|null;shop_followers_precision:string|null;};
 type Source={id:string;enabled:number;automated_access_allowed:number;storage_allowed:number;analysis_allowed:number;permission_basis:string;permission_expires_at:number|null;selectors_json:string;};
 type Stats={products:number;ready:number;blocked:number;alerts:number;worker_heartbeat:number|null};
 type Run={id:string;title:string|null;canonical_url:string;started_at:number;finished_at:number|null;result:string|null;error_code:string|null;error_message_redacted:string|null;attempt_no:number};
@@ -348,7 +349,7 @@ export default function Dashboard({username}:{username:string}){
            </>}
          </div>
          <div className="product-card-kpis">
-          <div><small>最近有效商品已售</small><strong>{latest?(latest.sales_raw_text||latest.sales.toLocaleString('zh-CN')):'—'}</strong></div>
+          <div><small>最近有效商品已售（累计展示）</small><strong>{latest?(latest.sales_raw_text||latest.sales.toLocaleString('zh-CN')):'—'}</strong></div>
           <div><small>爆品值（日销量－预值）/累计已售</small><strong title={hot?.rate!==null&&hot?.rate!==undefined?'对比 '+date(hot.baselineAt)+' 与 '+date(hot.observedAt)+' 两次采集的展示销量':'需本期及前一日常规批次均有精确销量记录'}>{typeof hot?.rate==='number'?(hot.rate*100).toFixed(2)+'%':'—'}</strong></div>
           <div><small>日销量（快照估算）</small><strong>{typeof hot?.todaySales==='number'?hot.todaySales.toLocaleString('zh-CN'):'—'}</strong>{ranking?.selected&&hot?.todaySales==null&&<small>{hot?.observedAt?'缺少可比较的销量数据':'所选日期无有效采集'}</small>}</div>
            <div className="hot-threshold-control">
@@ -371,7 +372,7 @@ export default function Dashboard({username}:{username:string}){
            <strong>最近一次采集未成功：{p.latest_error_code}</strong>
            <small>最近尝试：{date(p.last_attempt_at)} · 最近成功：{date(p.last_success_at)}</small>
            {p.latest_error_diagnostic&&<small>诊断：{diagnosticLabel(p.latest_error_diagnostic)}</small>}
-           <small>折线图继续保留最近一次有效销量历史，不会用失败数据覆盖。</small>
+           <small>每日销量图不会将失败或缺失数据当作 0，也不会跨缺口连线。</small>
           </div>}
          <SalesSparkline points={dailyTrend}/>
          <div className="product-card-footer">
