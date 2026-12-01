@@ -349,21 +349,21 @@ export default function Dashboard({username}:{username:string}){
            </>}
          </div>
          <div className="product-card-kpis">
-          <div><small>最近有效商品已售（累计展示）</small><strong>{latest?(latest.sales_raw_text||latest.sales.toLocaleString('zh-CN')):'—'}</strong></div>
+          <div><small>商品价值（估算）</small><strong title="商品价值 = 商品当日展示价（代替实际客单价）× 日销量 × 爆品值。缺少精确价格或销量时不计算。">{yuan(hot?.productValueCents)}</strong></div>
           <div><small>爆品值（日销量－预值）/累计已售</small><strong title={hot?.rate!==null&&hot?.rate!==undefined?'对比 '+date(hot.baselineAt)+' 与 '+date(hot.observedAt)+' 两次采集的展示销量':'需本期及前一日常规批次均有精确销量记录'}>{typeof hot?.rate==='number'?(hot.rate*100).toFixed(2)+'%':'—'}</strong></div>
           <div><small>日销量（快照估算）</small><strong>{typeof hot?.todaySales==='number'?hot.todaySales.toLocaleString('zh-CN'):'—'}</strong>{ranking?.selected&&hot?.todaySales==null&&<small>{hot?.observedAt?'缺少可比较的销量数据':'所选日期无有效采集'}</small>}</div>
-           <div className="hot-threshold-control">
-            <small>爆品预值（阈值，默认 2）</small>
-            {editingThresholdId===p.id?
-             <div className="hot-threshold-editor">
-              <input aria-label="爆品预值" type="number" min="0" max="1000000" step="1" value={thresholdDraft} onChange={e=>setThresholdDraft(e.target.value)}/>
-              <button disabled={savingThreshold} onClick={()=>void saveHotThreshold(p.id)}>保存</button>
-              <button className="ghost" disabled={savingThreshold} onClick={()=>setEditingThresholdId(null)}>取消</button>
-             </div>:
-             <div className="hot-threshold-display"><strong>{p.hot_threshold??2}</strong><button className="text-button" onClick={()=>{setEditingThresholdId(p.id);setThresholdDraft(String(p.hot_threshold??2));}}>调整</button></div>}
-           </div>
-          <div><small>商品价值（估算）</small><strong title="商品价值 = 商品当日展示价（代替实际客单价）× 日销量 × 爆品值。缺少精确价格或销量时不计算。">{yuan(hot?.productValueCents)}</strong></div>
           <div><small>最近记录价格</small><strong>{yuan(p.price_minor)}</strong></div>
+          <div><small>最近有效商品已售（累计展示）</small><strong>{latest?(latest.sales_raw_text||latest.sales.toLocaleString('zh-CN')):'—'}</strong></div>
+          <div className="hot-threshold-control">
+           <small>爆品预值（阈值，默认 2）</small>
+           {editingThresholdId===p.id?
+            <div className="hot-threshold-editor">
+             <input aria-label="爆品预值" type="number" min="0" max="1000000" step="1" value={thresholdDraft} onChange={e=>setThresholdDraft(e.target.value)}/>
+             <button disabled={savingThreshold} onClick={()=>void saveHotThreshold(p.id)}>保存</button>
+             <button className="ghost" disabled={savingThreshold} onClick={()=>setEditingThresholdId(null)}>取消</button>
+            </div>:
+            <div className="hot-threshold-display"><strong>{p.hot_threshold??2}</strong><button className="text-button" onClick={()=>{setEditingThresholdId(p.id);setThresholdDraft(String(p.hot_threshold??2));}}>调整</button></div>}
+          </div>
           <div><small>卖家口碑</small><strong>{p.shop_rating_raw_text??'—'}</strong></div>
           <div><small>店铺已售 / 粉丝</small><strong className="product-card-small-number">{p.shop_sales_raw_text??'—'} / {p.shop_followers_raw_text??'—'}</strong></div>
          </div>
