@@ -6,11 +6,11 @@ import {validateSourceForm} from '@/packages/core/source-form-validation';
 import {sortProducts,type ProductSortKey} from '@/packages/core/product-ranking';
 import {filterProductsByTitle} from '@/packages/core/product-search';
 import {filterProductsByTag,getProductTagCounts,parseProductTagsDraft} from '@/packages/core/product-tags';
-import {SalesSparkline,type SalesTrendPoint} from './sales-sparkline';
+import {SalesSparkline,type SalesTrendPoint,type DailySalesTrendPoint} from './sales-sparkline';
 type RankingBatch={date:string;total:number;finished:number;succeeded:number;state:'empty'|'pending'|'failed'|'published'};
 type RankingInfo={selected:RankingBatch|null;latest:RankingBatch|null;dates:string[]};
 type HotProductScore={rate:number|null;todaySales:number|null;productValueCents:number|null;observedAt:number|null;baselineAt:number|null};
-type Product={id:string;title:string|null;shop_name:string|null;category:string|null;tags:string[];canonical_url:string;monitor_status:string;hot_threshold:number;binding_status:string;last_success_at:number|null;last_attempt_at:number|null;next_due_at:number|null;sales_raw_text:string|null;sales_precision:string|null;price_minor:number|null;observed_at:number|null;consecutive_failures:number;latest_job_status:string|null;latest_job_idempotency_key:string|null;manual_retry_available:number;latest_error_code:string|null;latest_error_diagnostic:string|null;image_urls:string[];trend_points:SalesTrendPoint[];hot_score:HotProductScore|null;shop_rating_raw_text:string|null;shop_rating_hundredths:number|null;shop_sales_raw_text:string|null;shop_sales_precision:string|null;shop_followers_raw_text:string|null;shop_followers_precision:string|null;};
+type Product={id:string;title:string|null;shop_name:string|null;category:string|null;tags:string[];canonical_url:string;monitor_status:string;hot_threshold:number;binding_status:string;last_success_at:number|null;last_attempt_at:number|null;next_due_at:number|null;sales_raw_text:string|null;sales_precision:string|null;price_minor:number|null;observed_at:number|null;consecutive_failures:number;latest_job_status:string|null;latest_job_idempotency_key:string|null;manual_retry_available:number;latest_error_code:string|null;latest_error_diagnostic:string|null;image_urls:string[];trend_points:SalesTrendPoint[];daily_trend_points:DailySalesTrendPoint[];hot_score:HotProductScore|null;shop_rating_raw_text:string|null;shop_rating_hundredths:number|null;shop_sales_raw_text:string|null;shop_sales_precision:string|null;shop_followers_raw_text:string|null;shop_followers_precision:string|null;};
 type Source={id:string;enabled:number;automated_access_allowed:number;storage_allowed:number;analysis_allowed:number;permission_basis:string;permission_expires_at:number|null;selectors_json:string;};
 type Stats={products:number;ready:number;blocked:number;alerts:number;worker_heartbeat:number|null};
 type Run={id:string;title:string|null;canonical_url:string;started_at:number;finished_at:number|null;result:string|null;error_code:string|null;error_message_redacted:string|null;attempt_no:number};
@@ -59,14 +59,6 @@ async function api<T>(path:string,options?:RequestInit):Promise<T>{
  if(!res.ok)throw new Error(Array.isArray(body.details)&&body.details.length?body.details.join('；'):(body.error||'操作失败'));
  return body.data as T;
 }
-function Trend({items}:{items:Observation[]}){
- const points=items.filter(o=>o.sales_value!==null).slice().reverse();
- if(points.length<2)return <p className="muted">至少需要 2 次有效观察才能展示趋势。</p>;
- const vals=points.map(p=>p.sales_value as number),min=Math.min(...vals),max=Math.max(...vals),span=Math.max(1,max-min);
- const path=points.map((p,i)=>((i/(points.length-1))*740+20).toFixed(1)+','+(160-(((p.sales_value as number)-min)/span)*120).toFixed(1)).join(' ');
- return <div><svg role="img" aria-label="销量展示值历史趋势，不代表真实订单增量" viewBox="0 0 780 185" className="trend"><polyline points={path} fill="none" stroke="#3e78f0" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/></svg><p className="footnote">仅供展示值趋势参考；“万+”属于近似下界，不代表真实订单增量。</p></div>;
-}
-
 function ProductCover({urls,title,onPreview}:{urls:string[];title:string;onPreview:()=>void}){
  const [failed,setFailed]=useState(false);
  const src=urls[0];
@@ -97,7 +89,7 @@ export default function Dashboard({username}:{username:string}){
  const [editingThresholdId,setEditingThresholdId]=useState<string|null>(null);
  const [thresholdDraft,setThresholdDraft]=useState('2');
  const [savingThreshold,setSavingThreshold]=useState(false);
- const [detailId,setDetailId]=useState<string|null>(null),[history,setHistory]=useState<Observation[]>([]);
+ const [detailId,setDetailId]=useState<string|null>(null),[history,setHistory]=useState<Observation[]>([]),[dailyHistory,setDailyHistory]=useState<DailySalesTrendPoint[]>([]);
  const [detailLoading,setDetailLoading]=useState(false),[detailError,setDetailError]=useState('');
  const [imagePreview,setImagePreview]=useState<{urls:string[];index:number;title:string}|null>(null);
  const [imagePreviewFailed,setImagePreviewFailed]=useState(false);
@@ -203,10 +195,11 @@ export default function Dashboard({username}:{username:string}){
  async function showDetail(id:string){
   const requestId=++detailRequestId.current;
   detailTriggerRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
-  setDetailId(id);setHistory([]);setDetailError('');setDetailLoading(true);
+  setDetailId(id);setHistory([]);setDailyHistory([]);setDetailError('');setDetailLoading(true);
   try{
-   const data=await api<{observations:Observation[]}>('/api/products/'+encodeURIComponent(id));
-   if(detailRequestId.current===requestId)setHistory(data.observations);
+   const dateQuery=rankingDate?'?date='+encodeURIComponent(rankingDate):'';
+   const data=await api<{observations:Observation[];daily_sales_trend:DailySalesTrendPoint[]}>('/api/products/'+encodeURIComponent(id)+dateQuery);
+   if(detailRequestId.current===requestId){setHistory(data.observations);setDailyHistory(data.daily_sales_trend||[]);}
   }catch(e){
    if(detailRequestId.current===requestId)setDetailError(e instanceof Error?e.message:'详情加载失败');
   }finally{
@@ -328,6 +321,8 @@ export default function Dashboard({username}:{username:string}){
        {filteredProducts.map(p=>{
         const trend=p.trend_points||[];
         const latest=trend.length?trend[trend.length-1]:null;
+        const dailyTrend=p.daily_trend_points||[];
+        const latestDaily=dailyTrend.slice().reverse().find(point=>point.sales!==null)||null;
         const hot=p.hot_score;
         return <article className="product-card" key={p.id}>
          <div className="product-card-top">
@@ -378,9 +373,9 @@ export default function Dashboard({username}:{username:string}){
            {p.latest_error_diagnostic&&<small>诊断：{diagnosticLabel(p.latest_error_diagnostic)}</small>}
            <small>折线图继续保留最近一次有效销量历史，不会用失败数据覆盖。</small>
           </div>}
-         <SalesSparkline points={trend}/>
+         <SalesSparkline points={dailyTrend}/>
          <div className="product-card-footer">
-          <small>最近有效销量记录：{latest?date(latest.t):'尚无记录'}</small>
+          <small>最近有效日销量：{latestDaily?latestDaily.date+' · '+latestDaily.sales?.toLocaleString('zh-CN'):'暂无可计算数据'}</small>
           <div>
            <a href={p.canonical_url} target="_blank" rel="noopener noreferrer">商品链接 ↗</a>
            <button className="text-button" onClick={()=>void showDetail(p.id)}>明细</button>
@@ -444,8 +439,8 @@ export default function Dashboard({username}:{username:string}){
         </article>)}
        </div>
        <section className="detail-history-chart">
-        <h3>商品累计销量走势</h3>
-        <Trend items={history}/>
+        <h3>每日销量走势</h3>
+        <SalesSparkline points={dailyHistory}/>
        </section>
       </>}
     </div>
