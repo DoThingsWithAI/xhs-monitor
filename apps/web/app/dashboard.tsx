@@ -82,7 +82,7 @@ export default function Dashboard({username}:{username:string}){
  const nameFilteredProducts=useMemo(()=>filterProductsByTitle(sortedProducts,productSearch),[sortedProducts,productSearch]);
  const filteredProducts=useMemo(()=>filterProductsByTag(nameFilteredProducts,tagFilter),[nameFilteredProducts,tagFilter]);
  const tagCounts=useMemo(()=>getProductTagCounts(products),[products]);
- const selectedTagDraft=useMemo(()=>new Set(tagDraft.split(/[,，、;；\\n\\r]+/).map(tag=>tag.normalize('NFKC').trim().replace(/\\s+/g,' ').toLocaleLowerCase()).filter(Boolean)),[tagDraft]);
+ const selectedTagDraft=useMemo(()=>new Set(tagDraft.split(/[,，、;；\n\r]+/).map(tag=>tag.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase()).filter(Boolean)),[tagDraft]);
  const untaggedCount=useMemo(()=>products.filter(product=>!product.tags?.length).length,[products]);
  const failedRetryCount=useMemo(()=>products.filter(product=>product.manual_retry_available===1).length,[products]);
  const [runs,setRuns]=useState<Run[]>([]),[alerts,setAlerts]=useState<Alert[]>([]),[sources,setSources]=useState<Source[]>([]);
@@ -168,7 +168,7 @@ export default function Dashboard({username}:{username:string}){
   finally{setSavingTags(false);}
  }
  function toggleExistingTag(tag:string){
-  const current=tagDraft.split(/[,，、;；\\n\\r]+/).map(value=>value.normalize('NFKC').trim().replace(/\\s+/g,' ')).filter(Boolean);
+  const current=tagDraft.split(/[,，、;；\n\r]+/).map(value=>value.normalize('NFKC').trim().replace(/\s+/g,' ')).filter(Boolean);
   const key=tag.toLocaleLowerCase();
   const exists=current.some(value=>value.toLocaleLowerCase()===key);
   const next=exists?current.filter(value=>value.toLocaleLowerCase()!==key):[...current,tag];
