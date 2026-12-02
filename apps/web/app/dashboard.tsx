@@ -82,6 +82,7 @@ export default function Dashboard({username}:{username:string}){
  const nameFilteredProducts=useMemo(()=>filterProductsByTitle(sortedProducts,productSearch),[sortedProducts,productSearch]);
  const filteredProducts=useMemo(()=>filterProductsByTag(nameFilteredProducts,tagFilter),[nameFilteredProducts,tagFilter]);
  const tagCounts=useMemo(()=>getProductTagCounts(products),[products]);
+ const selectedTagDraft=useMemo(()=>new Set(tagDraft.split(/[,，、;；\\n\\r]+/).map(tag=>tag.normalize('NFKC').trim().replace(/\\s+/g,' ').toLocaleLowerCase()).filter(Boolean)),[tagDraft]);
  const untaggedCount=useMemo(()=>products.filter(product=>!product.tags?.length).length,[products]);
  const failedRetryCount=useMemo(()=>products.filter(product=>product.manual_retry_available===1).length,[products]);
  const [runs,setRuns]=useState<Run[]>([]),[alerts,setAlerts]=useState<Alert[]>([]),[sources,setSources]=useState<Source[]>([]);
@@ -165,6 +166,14 @@ export default function Dashboard({username}:{username:string}){
    setEditingTagsId(null);setTagDraft('');await refresh();
   }catch(e){setMessage(e instanceof Error?e.message:'商品标签保存失败');}
   finally{setSavingTags(false);}
+ }
+ function toggleExistingTag(tag:string){
+  const current=tagDraft.split(/[,，、;；\\n\\r]+/).map(value=>value.normalize('NFKC').trim().replace(/\\s+/g,' ')).filter(Boolean);
+  const key=tag.toLocaleLowerCase();
+  const exists=current.some(value=>value.toLocaleLowerCase()===key);
+  const next=exists?current.filter(value=>value.toLocaleLowerCase()!==key):[...current,tag];
+  try{setTagDraft(parseProductTagsDraft(next.join('，')).join('，'));setMessage('');}
+  catch(e){setMessage(e instanceof Error?e.message:'标签格式不正确');}
  }
  async function saveHotThreshold(id:string){
   const v=thresholdDraft.trim();
@@ -337,9 +346,18 @@ export default function Dashboard({username}:{username:string}){
          <div className="product-card-tag-row">
           {editingTagsId===p.id?
            <div className="product-tag-editor">
-            <input aria-label="商品分类标签" value={tagDraft} onChange={event=>setTagDraft(event.target.value)} placeholder="输入标签，多个用逗号分隔"/>
-            <small>最多 12 个标签，每个标签最多 100 个字符</small>
-            <div><button type="button" disabled={savingTags} onClick={()=>void saveProductTags(p.id)}>{savingTags?'保存中…':'保存标签'}</button><button type="button" className="secondary" disabled={savingTags} onClick={()=>{setEditingTagsId(null);setTagDraft('');}}>取消</button></div>
+            <div className="product-tag-suggestions">
+             <div className="product-tag-suggestions-head"><strong>已有标签</strong><small>点击标签可勾选或取消</small></div>
+             <div className="product-tag-suggestions-list">
+              {tagCounts.length?tagCounts.map(({tag,count})=>{
+               const selected=selectedTagDraft.has(tag.toLocaleLowerCase());
+               return <button type="button" key={tag} className="product-tag-option" aria-pressed={selected} onClick={()=>toggleExistingTag(tag)}><span>{tag}</span><span className="product-tag-count">{count}</span></button>;
+              }):<span className="muted">暂无已有标签，可直接输入新标签</span>}
+             </div>
+            </div>
+            <label className="product-tag-custom-input"><span>标签内容（可手动新增）</span><input aria-label="商品分类标签" value={tagDraft} onChange={event=>setTagDraft(event.target.value)} placeholder="输入新标签，多个用逗号分隔"/></label>
+            <small className="product-tag-editor-note">最多 12 个标签，每个标签最多 100 个字符；上方显示当前商品列表中已使用的标签。</small>
+            <div className="product-tag-actions"><button type="button" disabled={savingTags} onClick={()=>void saveProductTags(p.id)}>{savingTags?'保存中…':'保存标签'}</button><button type="button" className="secondary" disabled={savingTags} onClick={()=>{setEditingTagsId(null);setTagDraft('');}}>取消</button></div>
            </div>:
            <>
             <div className="product-card-tags">
