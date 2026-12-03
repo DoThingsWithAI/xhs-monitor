@@ -87,6 +87,7 @@ export default function Dashboard({username}:{username:string}){
  const failedRetryCount=useMemo(()=>products.filter(product=>product.manual_retry_available===1).length,[products]);
  const [runs,setRuns]=useState<Run[]>([]),[alerts,setAlerts]=useState<Alert[]>([]),[sources,setSources]=useState<Source[]>([]);
  const [urls,setUrls]=useState(''),[category,setCategory]=useState(''),[busy,setBusy]=useState(false),[retryingFailed,setRetryingFailed]=useState(false),[message,setMessage]=useState('');
+ const selectedAddTagDraft=useMemo(()=>new Set(category.split(/[,，、;；\n\r]+/).map(tag=>tag.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase()).filter(Boolean)),[category]);
  const [sourceSaveError,setSourceSaveError]=useState('');
  const [editingThresholdId,setEditingThresholdId]=useState<string|null>(null);
  const [thresholdDraft,setThresholdDraft]=useState('2');
@@ -128,6 +129,14 @@ export default function Dashboard({username}:{username:string}){
    setMessage('已处理 '+ok+'/'+result.length+' 个商品，其中 '+queued+' 个已自动加入首次采集队列。没有来源许可的商品将等待授权。');
    setUrls('');await refresh();
   }catch(e){setMessage(e instanceof Error?e.message:'添加失败');}finally{setBusy(false);}
+ }
+ function toggleExistingAddTag(tag:string){
+  const current=category.split(/[,，、;；\n\r]+/).map(value=>value.normalize('NFKC').trim().replace(/\s+/g,' ')).filter(Boolean);
+  const key=tag.toLocaleLowerCase();
+  const exists=current.some(value=>value.toLocaleLowerCase()===key);
+  const next=exists?current.filter(value=>value.toLocaleLowerCase()!==key):[...current,tag];
+  try{setCategory(parseProductTagsDraft(next.join('，')).join('，'));setMessage('');}
+  catch(e){setMessage(e instanceof Error?e.message:'标签格式不正确');}
  }
  async function retryFailedProducts(){
   if(failedRetryCount===0||retryingFailed)return;
@@ -285,8 +294,21 @@ export default function Dashboard({username}:{username:string}){
    {tab==='products'&&<section className="panel">
      <h2>添加竞品商品</h2><p className="muted">每行一个小红书商品链接，最多 20 条。合法来源启用后自动开始首采。</p>
      <textarea rows={3} value={urls} placeholder="https://www.xiaohongshu.com/..." onChange={e=>setUrls(e.target.value)}/>
-     <div className="actions"><input value={category} onChange={e=>setCategory(e.target.value)} placeholder="初始分类标签（可选，多个用逗号分隔）"/><button onClick={add} disabled={busy||!urls.trim()}>{busy?'处理中…':'添加并建立监控'}</button></div>
-   <p className="footnote">支持每个商品添加多个标签；例如：班主任资料、安全教育、低粉爆款。添加后也可以在商品卡片上继续编辑。</p>
+     <div className="product-tag-editor product-tag-add-editor">
+      <div className="product-tag-suggestions">
+       <div className="product-tag-suggestions-head"><strong>已有标签</strong><small>点击标签可勾选或取消</small></div>
+       <div className="product-tag-suggestions-list">
+        {tagCounts.length?tagCounts.map(({tag,count})=>{
+         const selected=selectedAddTagDraft.has(tag.toLocaleLowerCase());
+         return <button type="button" key={tag} className="product-tag-option" aria-pressed={selected} onClick={()=>toggleExistingAddTag(tag)}><span>{tag}</span><span className="product-tag-count">{count}</span></button>;
+        }):<span className="muted">暂无已有标签，可直接输入新标签</span>}
+       </div>
+      </div>
+      <label className="product-tag-custom-input"><span>标签内容（可手动新增）</span><input aria-label="初始商品标签" value={category} onChange={event=>setCategory(event.target.value)} placeholder="输入新标签，多个用逗号分隔"/></label>
+      <small className="product-tag-editor-note">最多 12 个标签，每个标签最多 100 个字符；所选标签将应用于本次添加的所有商品。</small>
+     </div>
+     <div className="actions"><button onClick={add} disabled={busy||!urls.trim()}>{busy?'处理中…':'添加并建立监控'}</button></div>
+   <p className="footnote">支持从已有标签中多选，也可以手动新增标签；多个商品链接会使用相同的标签。</p>
    </section>}
    {tab==='products'&&<section className="panel monitored-products">
      <div className="panel-head product-list-toolbar">
