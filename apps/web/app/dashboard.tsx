@@ -123,7 +123,7 @@ export default function Dashboard({username}:{username:string}){
  },[sources.length]); // Fetch refresh does not erase unsaved edits
  function openAddModal(){
   addProductTriggerRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
-  setAddModalOpen(true);
+  setMessage('');setAddModalOpen(true);
  }
  function closeAddModal(){setAddModalOpen(false);}
  async function add(){
@@ -474,6 +474,7 @@ export default function Dashboard({username}:{username:string}){
     <div className="add-product-dialog-body">
      <label htmlFor="competitor-product-urls">商品链接（每行一个）</label>
      <textarea id="competitor-product-urls" rows={4} value={urls} placeholder="https://www.xiaohongshu.com/..." onChange={event=>setUrls(event.target.value)}/>
+     {message&&<p className="add-product-dialog-error" role="alert">{message}</p>}
      <div className="product-tag-editor product-tag-add-editor">
       <div className="product-tag-suggestions">
        <div className="product-tag-suggestions-head"><strong>已有标签</strong><small>点击标签可勾选或取消</small></div>
