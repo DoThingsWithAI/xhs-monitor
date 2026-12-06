@@ -201,3 +201,31 @@
  .product-tag-filter-label{width:100%}
  .product-tag-custom-input input{min-width:100%}
 }
+
+
+/* Add competitor products in a focused modal instead of occupying dashboard space. */
+.top-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none}
+.add-product-backdrop{position:fixed;inset:0;z-index:130;display:grid;place-items:center;padding:20px;background:rgba(19,32,56,.5)}
+.add-product-dialog{width:min(680px,100%);max-height:calc(100dvh - 40px);display:flex;flex-direction:column;overflow:hidden;border:1px solid #e4eaf3;border-radius:16px;background:#fff;box-shadow:0 24px 80px rgba(14,34,68,.24);animation:add-product-modal-in .18s ease-out}
+@keyframes add-product-modal-in{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+.add-product-dialog-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px 24px 16px;border-bottom:1px solid #e7edf5;flex:none}
+.add-product-dialog-header h2{font-size:18px;line-height:1.4;margin:0 0 6px;color:#16243d}
+.add-product-dialog-header p{font-size:12px;color:#7d8ba0;line-height:1.6;margin:0}
+.add-product-dialog-body{display:flex;flex-direction:column;gap:12px;padding:20px 24px;overflow-y:auto;min-height:0}
+.add-product-dialog-body>label{font-size:13px;font-weight:650;color:#536781}
+.add-product-dialog-body textarea{display:block;width:100%;min-height:112px;resize:vertical;border:1px solid #dce1ea;border-radius:8px;padding:11px 13px;outline:none;background:#fff;color:#16233b;font:inherit;line-height:1.6}
+.add-product-dialog-body textarea:focus,.add-product-dialog-body input:focus{border-color:#4177e8;box-shadow:0 0 0 3px #eaf0ff}
+.add-product-dialog-body .product-tag-editor{margin-top:0}
+.add-product-dialog-footer{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:14px 24px 18px;border-top:1px solid #e7edf5;background:#fff;flex:none}
+.add-product-dialog-footer button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:650px){
+ .top-actions{gap:6px;flex-wrap:wrap}
+ .add-product-backdrop{padding:10px}
+ .add-product-dialog{max-height:calc(100dvh - 20px);border-radius:12px}
+ .add-product-dialog-header{padding:16px 16px 13px}
+ .add-product-dialog-body{padding:15px 16px;gap:10px}
+ .add-product-dialog-footer{padding:12px 16px 14px}
+ .add-product-dialog-body textarea{min-height:100px}
+}
+
+.add-product-dialog-error{margin:0;color:#ac4837;font-size:12px;line-height:1.5}
