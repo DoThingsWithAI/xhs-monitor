@@ -87,6 +87,8 @@ export default function Dashboard({username}:{username:string}){
  const failedRetryCount=useMemo(()=>products.filter(product=>product.manual_retry_available===1).length,[products]);
  const [runs,setRuns]=useState<Run[]>([]),[alerts,setAlerts]=useState<Alert[]>([]),[sources,setSources]=useState<Source[]>([]);
  const [urls,setUrls]=useState(''),[category,setCategory]=useState(''),[busy,setBusy]=useState(false),[retryingFailed,setRetryingFailed]=useState(false),[message,setMessage]=useState('');
+ const [addModalOpen,setAddModalOpen]=useState(false);
+ const addProductDialogRef=useRef<HTMLElement|null>(null),addProductCloseRef=useRef<HTMLButtonElement|null>(null),addProductTriggerRef=useRef<HTMLElement|null>(null);
  const selectedAddTagDraft=useMemo(()=>new Set(category.split(/[,，、;；\n\r]+/).map(tag=>tag.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase()).filter(Boolean)),[category]);
  const [sourceSaveError,setSourceSaveError]=useState('');
  const [editingThresholdId,setEditingThresholdId]=useState<string|null>(null);
@@ -119,6 +121,11 @@ export default function Dashboard({username}:{username:string}){
    storage_allowed:!!s.storage_allowed,analysis_allowed:!!s.analysis_allowed,permission_basis:s.permission_basis||'',
    titleSelector:sel.title||XHS_GOODS_SELECTORS.title,salesSelector:sel.sales||XHS_GOODS_SELECTORS.sales,priceSelector:sel.price||XHS_GOODS_SELECTORS.price,shopSelector:sel.shop||XHS_GOODS_SELECTORS.shop,shopRatingSelector:sel.shopRating||XHS_GOODS_SELECTORS.shopRating,shopStatsSelector:sel.shopStats||XHS_GOODS_SELECTORS.shopStats});
  },[sources.length]); // Fetch refresh does not erase unsaved edits
+ function openAddModal(){
+  addProductTriggerRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  setAddModalOpen(true);
+ }
+ function closeAddModal(){setAddModalOpen(false);}
  async function add(){
   const items=urls.split(/[\n\r]+/).map(s=>s.trim()).filter(Boolean);
   if(!items.length)return;
@@ -127,7 +134,7 @@ export default function Dashboard({username}:{username:string}){
    const ok=result.filter(x=>!x.error).length;
    const queued=result.filter(x=>x.monitoring==='queued').length;
    setMessage('已处理 '+ok+'/'+result.length+' 个商品，其中 '+queued+' 个已自动加入首次采集队列。没有来源许可的商品将等待授权。');
-   setUrls('');await refresh();
+   setUrls('');setAddModalOpen(false);await refresh();
   }catch(e){setMessage(e instanceof Error?e.message:'添加失败');}finally{setBusy(false);}
  }
  function toggleExistingAddTag(tag:string){
@@ -256,6 +263,36 @@ export default function Dashboard({username}:{username:string}){
   };
  },[detailId]);
  useEffect(()=>{
+  if(!addModalOpen)return;
+  const previousOverflow=document.body.style.overflow;
+  document.body.style.overflow='hidden';
+  addProductCloseRef.current?.focus();
+  function keydown(event:KeyboardEvent){
+   if(event.key==='Escape'){
+    event.preventDefault();
+    setAddModalOpen(false);
+    return;
+   }
+   if(event.key!=='Tab')return;
+   const dialog=addProductDialogRef.current;
+   if(!dialog)return;
+   const focusable=Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'));
+   const first=focusable[0],last=focusable[focusable.length-1];
+   if(!first||!last)return;
+   if(event.shiftKey&&(document.activeElement===first||!dialog.contains(document.activeElement))){
+    event.preventDefault();last.focus();
+   }else if(!event.shiftKey&&(document.activeElement===last||!dialog.contains(document.activeElement))){
+    event.preventDefault();first.focus();
+   }
+  }
+  window.addEventListener('keydown',keydown);
+  return ()=>{
+   document.body.style.overflow=previousOverflow;
+   window.removeEventListener('keydown',keydown);
+   addProductTriggerRef.current?.focus();
+  };
+ },[addModalOpen]);
+ useEffect(()=>{
   if(!imagePreview)return;
   const preview=imagePreview;
   function keydown(event:KeyboardEvent){
@@ -281,7 +318,7 @@ export default function Dashboard({username}:{username:string}){
    <div className="topbar-user"><span title={username}>当前用户 · {username}</span><button className="ghost" onClick={logout}>退出登录</button></div>
   </header>
   <main className="content">
-   <header className="top"><div><div className="eyebrow">PERSONAL ANALYTICS</div><h1>{({products:'商品监控',runs:'采集运行记录',alerts:'异常中心',settings:'数据源与设置'} as Record<string,string>)[tab]}</h1><p className="muted">竞品商品公开展示指标观察 · 请以数据来源和精度标记为准</p></div><button className="secondary" onClick={()=>void refresh()}>刷新数据</button></header>
+   <header className="top"><div><div className="eyebrow">PERSONAL ANALYTICS</div><h1>{({products:'商品监控',runs:'采集运行记录',alerts:'异常中心',settings:'数据源与设置'} as Record<string,string>)[tab]}</h1><p className="muted">竞品商品公开展示指标观察 · 请以数据来源和精度标记为准</p></div><div className="top-actions">{tab==='products'&&<button type="button" onClick={openAddModal}>添加竞品商品</button>}<button type="button" className="secondary" onClick={()=>void refresh()}>刷新数据</button></div></header>
    {message&&<div className="notice" role="status">{message}<button className="tiny" onClick={()=>setMessage('')}>关闭</button></div>}
    <div className="metrics">
     {[['监控商品',stats?.products??'—'],['已排期',stats?.ready??'—'],['来源阻断',stats?.blocked??'—'],['未处理告警',stats?.alerts??'—']].map(([name,v])=><div className="metric" key={name}><span className="muted">{name}</span><strong>{v}</strong></div>)}
@@ -291,25 +328,6 @@ export default function Dashboard({username}:{username:string}){
     <span><strong>自动监控暂不可用：</strong>{sourceIssue}。字段解析代码已提交，但不会自动授予站点访问权限。</span>
     <button className="secondary" onClick={()=>setTab('settings')}>查看来源设置</button>
    </div>}
-   {tab==='products'&&<section className="panel">
-     <h2>添加竞品商品</h2><p className="muted">每行一个小红书商品链接，最多 20 条。合法来源启用后自动开始首采。</p>
-     <textarea rows={3} value={urls} placeholder="https://www.xiaohongshu.com/..." onChange={e=>setUrls(e.target.value)}/>
-     <div className="product-tag-editor product-tag-add-editor">
-      <div className="product-tag-suggestions">
-       <div className="product-tag-suggestions-head"><strong>已有标签</strong><small>点击标签可勾选或取消</small></div>
-       <div className="product-tag-suggestions-list">
-        {tagCounts.length?tagCounts.map(({tag,count})=>{
-         const selected=selectedAddTagDraft.has(tag.toLocaleLowerCase());
-         return <button type="button" key={tag} className="product-tag-option" aria-pressed={selected} onClick={()=>toggleExistingAddTag(tag)}><span>{tag}</span><span className="product-tag-count">{count}</span></button>;
-        }):<span className="muted">暂无已有标签，可直接输入新标签</span>}
-       </div>
-      </div>
-      <label className="product-tag-custom-input"><span>标签内容（可手动新增）</span><input aria-label="初始商品标签" value={category} onChange={event=>setCategory(event.target.value)} placeholder="输入新标签，多个用逗号分隔"/></label>
-      <small className="product-tag-editor-note">最多 12 个标签，每个标签最多 100 个字符；所选标签将应用于本次添加的所有商品。</small>
-     </div>
-     <div className="actions"><button onClick={add} disabled={busy||!urls.trim()}>{busy?'处理中…':'添加并建立监控'}</button></div>
-   <p className="footnote">支持从已有标签中多选，也可以手动新增标签；多个商品链接会使用相同的标签。</p>
-   </section>}
    {tab==='products'&&<section className="panel monitored-products">
      <div className="panel-head product-list-toolbar">
       <div className="product-list-heading"><h2>商品销量趋势</h2><span className="muted">{productSearch.trim()||tagFilter!==undefined?`筛选结果 ${filteredProducts.length} / ${products.length} 个商品`:`${products.length} 个商品`} · 榜单日期：{ranking?.selected?.date??'暂无已发布数据'}</span></div>
@@ -447,6 +465,35 @@ export default function Dashboard({username}:{username:string}){
    </section>}
    <footer>© XHS Monitor · 本工具分析的是来源展示指标，不是实际支付订单数据。</footer>
   </main>
+  {addModalOpen&&<div className="add-product-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)closeAddModal();}}>
+   <section className="add-product-dialog" ref={addProductDialogRef} role="dialog" aria-modal="true" aria-labelledby="add-product-dialog-title">
+    <header className="add-product-dialog-header">
+     <div><h2 id="add-product-dialog-title">添加竞品商品</h2><p>每行一个小红书商品链接，最多 20 条。合法来源启用后自动开始首采。</p></div>
+     <button type="button" className="detail-close" ref={addProductCloseRef} aria-label="关闭添加商品窗口" onClick={closeAddModal}>×</button>
+    </header>
+    <div className="add-product-dialog-body">
+     <label htmlFor="competitor-product-urls">商品链接（每行一个）</label>
+     <textarea id="competitor-product-urls" rows={4} value={urls} placeholder="https://www.xiaohongshu.com/..." onChange={event=>setUrls(event.target.value)}/>
+     <div className="product-tag-editor product-tag-add-editor">
+      <div className="product-tag-suggestions">
+       <div className="product-tag-suggestions-head"><strong>已有标签</strong><small>点击标签可勾选或取消</small></div>
+       <div className="product-tag-suggestions-list">
+        {tagCounts.length?tagCounts.map(({tag,count})=>{
+         const selected=selectedAddTagDraft.has(tag.toLocaleLowerCase());
+         return <button type="button" key={tag} className="product-tag-option" aria-pressed={selected} onClick={()=>toggleExistingAddTag(tag)}><span>{tag}</span><span className="product-tag-count">{count}</span></button>;
+        }):<span className="muted">暂无已有标签，可直接输入新标签</span>}
+       </div>
+      </div>
+      <label className="product-tag-custom-input"><span>标签内容（可手动新增）</span><input aria-label="初始商品标签" value={category} onChange={event=>setCategory(event.target.value)} placeholder="输入新标签，多个用逗号分隔"/></label>
+      <small className="product-tag-editor-note">最多 12 个标签，每个标签最多 100 个字符；所选标签将应用于本次添加的所有商品。</small>
+     </div>
+    </div>
+    <footer className="add-product-dialog-footer">
+     <button type="button" className="secondary" onClick={closeAddModal}>取消</button>
+     <button type="button" onClick={()=>void add()} disabled={busy||!urls.trim()}>{busy?'处理中…':'添加并建立监控'}</button>
+    </footer>
+   </section>
+  </div>}
   {detailId&&<div className="detail-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)closeDetail();}}>
    <aside className="detail-drawer" ref={detailDrawerRef} role="dialog" aria-modal="true" aria-labelledby="detail-drawer-title">
     <div className="detail-drawer-header">
